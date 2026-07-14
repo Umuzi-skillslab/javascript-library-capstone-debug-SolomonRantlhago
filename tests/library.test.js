@@ -506,11 +506,6 @@ describe('Array Operations', () => {
         expect(books).toHaveLength(3);
         resetLibrary();
     });
-    // Missing: tests for filter operations
-    // Missing: tests for map operations
-    // Missing: tests for reduce operations
-    // Missing: tests for spread operator
-    // Missing: tests for rest parameters
 });
 
 describe('Recursive Functions', () => {
@@ -670,9 +665,6 @@ describe('Error Handling', () => {
             expect(result.message).toContain('valid object');
         });
     });
-    // Missing: tests for try-catch blocks
-    // Missing: tests for undefined/null handling
-    // Missing: tests for type checking
 });
 
 describe('String Operations', () => {
@@ -694,9 +686,6 @@ describe('String Operations', () => {
             expect(formatBookInfo(book)).toContain('Unique Title XYZ');
         });
     });
-    // Missing: tests for formatBookInfo
-    // Missing: tests for template literals
-    // Missing: tests for string methods
 });
 
 describe('Math Operations', () => {
@@ -1206,7 +1195,7 @@ describe('DOM Manipulation', () => {
             addMember(makePremiumMember({ id: 2 }));
             uiModule.populateMemberDropdown('borrow-member-id');
             const options = document.getElementById('borrow-member-id').options;
-            expect(options.length).toBe(3); // default + 2 members
+            expect(options.length).toBe(3);
         });
 
         test('first option is the default placeholder', () => {
@@ -1225,7 +1214,7 @@ describe('DOM Manipulation', () => {
         test('clears previous options before repopulating', () => {
             addMember(makeMember({ id: 1 }));
             uiModule.populateMemberDropdown('borrow-member-id');
-            uiModule.populateMemberDropdown('borrow-member-id'); // call twice
+            uiModule.populateMemberDropdown('borrow-member-id'); 
             expect(document.getElementById('borrow-member-id').options.length).toBe(2);
         });
     });
@@ -1277,7 +1266,7 @@ describe('DOM Manipulation', () => {
             uiModule.handleAddBookSubmit(event);
             const banner = document.getElementById('message-banner-addbook');
             expect(banner.textContent).toContain('already exists');
-            expect(books).toHaveLength(1); // no duplicate added
+            expect(books).toHaveLength(1);
         });
 
         test('shows error when author contains invalid characters', () => {
@@ -1355,7 +1344,7 @@ describe('DOM Manipulation', () => {
             uiModule.handleAddMemberSubmit(event);
             const banner = document.getElementById('message-banner-addmember');
             expect(banner.textContent).toContain('already registered');
-            expect(members).toHaveLength(1); // no duplicate added
+            expect(members).toHaveLength(1);
         });
 
         test('uses the member ID from the disabled input field', () => {
@@ -1444,12 +1433,10 @@ describe('DOM Manipulation', () => {
         });
 
         test('shows error banner when data is missing members array', () => {
-            // Valid JSON but missing members key — forEach on undefined throws
             uiModule.importLibraryData(JSON.stringify({
                 fiction   : [],
                 nonFiction: [],
                 reference : []
-                // members missing
             }));
             const banner = document.getElementById('message-banner-catalogue');
             expect(banner.classList.contains('is-visible')).toBe(true);
@@ -2009,8 +1996,3 @@ describe('findOverdueBooks', () => {
         expect(result.message).toHaveLength(0);
     });
 });
-// Missing: describe blocks for:
-// - Nested loops
-// - For-of loops
-// - Scope testing (var, let, const)
-// - Module exports/imports
