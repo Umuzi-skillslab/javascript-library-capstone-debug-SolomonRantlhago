@@ -2,8 +2,8 @@ import {
     Book, DigitalBook, Member, PremiumMember,
     books, members,
     borrowBook, processReturnQueue, findOverdueBooks,
-    findMemberById, findBookByISBN,
-    addMultipleBooks, addMember, updateMemberInfo,
+    findMemberById, findBookByISBN,combineLists,
+    addMultipleBooks, addMultipleMembers, updateMemberInfo,
     combineBookCollections, calculateTotalLateFees,
     calculateFineAmount, LibraryStats,
     getBooksByTitle, getBooksByAuthor,
@@ -22,7 +22,6 @@ let returnMemberElement;
 let banner_catalogue;
 let banner_editbook;
 let banner_editMember;
-let book_type;
 
 /* Caches all DOM references into module-level variables, Called once on DOMContentLoaded after data has loaded. */
 function initializeUI() {
@@ -239,8 +238,8 @@ function populateReturnBooksDropdown(memberId) {
         label.className = 'return-book-item';
         label.innerHTML = `
             <input type="checkbox" name="return-isbn" value="${borrowedbook.isbn}">
-            <span>${book.title}</span>
-            <span class="meta">${book.author} · ${borrowedbook.isbn}</span>
+            <span>${book?.title ?? 'Unknown title'}</span>
+            <span class="meta">${book?.author ?? 'Unknown'} · ${borrowedbook.isbn}</span>
         `;
 
         container.appendChild(label);
@@ -268,7 +267,7 @@ function handleAddMemberSubmit(event) {
         ? new PremiumMember(memberId, name, newEmail)
         : new Member(memberId, name, newEmail, 'regular');
 
-    addMember(newMember);
+    addMultipleMembers(newMember);
     populateMemberDropdown('borrow-member-id');
     renderMemberList(members);
     populateMemberDropdown('return-member-id');
@@ -330,7 +329,7 @@ function handleSearchBook() {
         const byAuthor = getBooksByAuthor(term);
         // Keep only books that are in the category result AND match the search term
         filtered = filterCollection(filteredByCategory,element =>{
-            return [...byTitle, ...byAuthor].some(item => element.isbn === item.isbn);
+            return combineLists(byTitle, byAuthor).some(item => element.isbn === item.isbn);
         })
     }
 
@@ -458,10 +457,10 @@ export function importLibraryData(jsonString) {
                     b.isbn, b.title, b.author,
                     b.year, b.totalCopies, b.category
                 );
-
-            book.availableCopies = b.availableCopies;
-            book.checkedOut = b.checkedOut || [];
-
+            if(!book.isDigital){
+                book.availableCopies = b.availableCopies;
+            }
+            book.checkedOut = b.checkedOut
             books.push(book);
         });
 
@@ -511,7 +510,6 @@ async function loadFromLocalStorage() {
     try {
         const booksData = localStorage.getItem("libraryBooks");
         const membersData = localStorage.getItem("libraryMembers");
-
         if (booksData && membersData) {
             const parsedBooks = JSON.parse(booksData);
 
@@ -718,6 +716,66 @@ function handleBookClick(event) {
     banner_editbook.classList.remove('is-visible');
 }
 
+// Validates the editable book-edit fields; returns { valid, message }
+function validateBookEditForm(form, book) {
+    const newIsbn   = form.isbn.value.trim();
+    const newAuthor = form.author.value.trim();
+
+    const isbnDigits = newIsbn.replace(/-/g, '');
+    if (!/^\d{10}$|^\d{13}$/.test(isbnDigits)) {
+        return { valid: false, message: 'ISBN must be 10 or 13 digits' };
+    }
+
+    if (newIsbn !== book.isbn && findBookByISBN(newIsbn)) {
+        return { valid: false, message: `ISBN ${newIsbn} already exists. Physical and digital editions must have separate ISBNs.` };
+    }
+
+    if (!/^[a-zA-Z\s\-'.]+$/.test(newAuthor)) {
+        return { valid: false, message: 'Author name contains invalid characters' };
+    }
+
+    return { valid: true, message: 'OK' };
+}
+// Applies isbn/title/author/category edits and handles physical <-> digital conversion
+function applyBookMetadata(book, form, newIsDigital) {
+    book.isbn     = form.isbn.value.trim();
+    book.title    = form.title.value.trim();
+    book.author   = form.author.value.trim();
+    book.category = form.category.value;
+
+    const typeChanged = newIsDigital !== book.isDigital;
+    if (!typeChanged) return;
+
+    if (newIsDigital) {
+        // physical -> digital; fileSize/format handled by syncTypeSpecificFields below
+        book.isDigital       = true;
+        book.totalCopies     = Infinity;
+        book.availableCopies = Infinity;
+        book.checkedOut      = [];
+    } else {
+        // digital -> physical
+        book.isDigital       = false;
+        book.fileSize        = undefined;
+        book.format          = undefined;
+        const copies         = parseInt(form.totalCopies.value, 10);
+        book.totalCopies     = copies;
+        book.availableCopies = copies;
+    }
+}
+// Syncs digital fields (fileSize/format) or physical copy counts from the form.
+// Runs on every save, including when the book type didn't change.
+// Throws if the resulting availableCopies would be invalid (caught by the caller).
+function syncTypeSpecificFields(book, form, newIsDigital) {
+    if (newIsDigital) {
+        book.fileSize = parseFloat(form.fileSize.value);
+        book.format   = form.format.value;
+        return;
+    }
+
+    const newTotalCopies = parseInt(form.totalCopies.value, 10);
+    book.availableCopies += newTotalCopies - book.totalCopies;
+    book.totalCopies = newTotalCopies;
+}
 // Renders an inline edit form in the book details panel
 function displayBookEdit(isbn) {
     const book       = findBookByISBN(isbn);
@@ -804,71 +862,22 @@ function displayBookEdit(isbn) {
         e.preventDefault();
         const form          = e.target;
         const newIsDigital  = form.bookType.value === 'digital';
-        const typeChanged   = newIsDigital !== book.isDigital;
 
         if (!isBorrowed) {
-            const newIsbn   = form.isbn.value.trim();
-            const newAuthor = form.author.value.trim();
-
-            // ISBN format validation
-            const isbnDigits = newIsbn.replace(/-/g, '');
-            if (!/^\d{10}$|^\d{13}$/.test(isbnDigits)) {
-                showMessage({ success: false, message: 'ISBN must be 10 or 13 digits' }, banner_editbook);
+            const validation = validateBookEditForm(form, book);
+            if (!validation.valid) {
+                showMessage({ success: false, message: validation.message }, banner_editbook);
                 return;
             }
+            applyBookMetadata(book, form, newIsDigital);
+        }
 
-            // ISBN uniqueness — only check if ISBN has changed
-            if (newIsbn !== book.isbn && findBookByISBN(newIsbn)) {
-                showMessage({ success: false, message: `ISBN ${newIsbn} already exists. Physical and digital editions must have separate ISBNs.` }, banner_editbook);
-                return;
-            }
-
-            // author characters validation
-            if (!/^[a-zA-Z\s\-'.]+$/.test(newAuthor)) {
-                showMessage({ success: false, message: 'Author name contains invalid characters' }, banner_editbook);
-                return;
-            }
-
-            book.isbn     = newIsbn;
-            book.title    = form.title.value.trim();
-            book.author   = newAuthor;
-            book.category = form.category.value;
-
-            // handle type change
-            if (typeChanged) {
-                if (newIsDigital) {
-                    // physical -> digital
-                    book.isDigital       = true;
-                    book.totalCopies     = Infinity;
-                    book.availableCopies = Infinity;
-                    book.checkedOut      = [];
-                    book.fileSize        = parseFloat(form.fileSize.value);
-                    book.format          = form.format.value;
-                } else {
-                    // digital -> physical
-                    book.isDigital       = false;
-                    book.fileSize        = undefined;
-                    book.format          = undefined;
-                    book.downloads       = 0;
-                    const copies         = parseInt(form.totalCopies.value, 10);
-                    book.totalCopies     = copies;
-                    book.availableCopies = copies;
-                }
-            }
-        } 
-        if(newIsDigital){
-            book.fileSize = parseFloat(form.fileSize.value);
-            book.format   = form.format.value;
-        }else{
-            const newTotalCopies = parseInt(form.totalCopies.value, 10);
-            if(newTotalCopies > book.totalCopies){
-                book.availableCopies += (newTotalCopies - book.totalCopies)
-            }else{
-                book.availableCopies -= (book.totalCopies - newTotalCopies);
-            }
-            book.totalCopies = newTotalCopies; 
-            }
-  
+        try {
+        syncTypeSpecificFields(book, form, newIsDigital);
+        } catch (error) {
+            showMessage({ success: false, message: error.message }, banner_editbook);
+            return;
+        }
 
         renderBookCatalogue(books);
         displayBookDetails(isbn);
@@ -1013,8 +1022,8 @@ function displayMemberDetails(memberId) {
             const book = findBookByISBN(item.isbn);
             return book
                 ? `<li class="member-detail-book">
-                       <span>${book.title}</span>
-                       <span class="meta">${book.isbn}</span>
+                       <span>${book?.title ?? 'Unknown title'}</span>
+                       <span class="meta">${book?.isbn ?? item.isbn}</span>
                    </li>`
                 : '';
         }).join('')
@@ -1034,8 +1043,8 @@ function displayMemberDetails(memberId) {
             const book = findBookByISBN(item.isbn);
             return book
                 ? `<li class="member-detail-book">
-                       <span>${book.title}</span>
-                       <span class="meta">${book.format} · ${book.fileSize} MB</span>
+                       <span>${book?.title ?? 'Unknown title'}</span>
+                       <span class="meta">${book?.format ?? 'Unknown'} · ${book?.fileSize ?? '?'} MB</span>
                    </li>`
                 : '';
         }).join('')

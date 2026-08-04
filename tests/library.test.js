@@ -4,7 +4,7 @@ import {
     books, members,
     borrowBook, processReturnQueue, findOverdueBooks,
     findMemberById, findBookByISBN,
-    addMultipleBooks, addMember, updateMemberInfo,
+    addMultipleBooks, addMultipleMembers, updateMemberInfo,
     combineBookCollections, calculateTotalLateFees,
     calculateFineAmount, LibraryStats,formatBookInfo,
     getBooksByTitle, getBooksByAuthor,
@@ -192,7 +192,7 @@ describe('Member Class', () => {
     });
     test('canBorrow returns failure if member already borrowed the book', () => {
         const book = makeBook();
-        member.borrowedBooks.push({ isbn: book.isbn, loanPeriod: 14 });
+        member.addBorrowedBook({ isbn: book.isbn, loanPeriod: 14 });
         const result = member.canBorrow(book);
         expect(result.success).toBe(false);
         expect(result.message).toContain('already borrowed');
@@ -201,7 +201,7 @@ describe('Member Class', () => {
     test('canBorrow returns failure when borrow limit is reached', () => {
         const book = makeBook();
         for (let i = 0; i < MAX_BOOKS_PER_MEMBER; i++) {
-            member.borrowedBooks.push({ isbn: `isbn-${i}`, loanPeriod: 14 });
+            member.addBorrowedBook({ isbn: `isbn-${i}`, loanPeriod: 14 });
         }
         const result = member.canBorrow(book);
         expect(result.success).toBe(false);
@@ -216,7 +216,7 @@ describe('Member Class', () => {
     
     test('canBorrow returns failure if member already downloaded the digital book', () => {
         const digital = makeDigitalBook();
-        member.downloads.push({ isbn: digital.isbn, expirePeriod: 7 });
+        member.addDownload({ isbn: digital.isbn, expirePeriod: 7 });
         const result = member.canBorrow(digital);
         expect(result.success).toBe(false);
         expect(result.message).toContain('already downloaded');
@@ -253,7 +253,7 @@ describe('PremiumMember Class', () => {
     test('canBorrow allows borrowing up to maxBooks (10) not MAX_BOOKS_PER_MEMBER (5)', () => {
         const book = makeBook();
         for (let i = 0; i < MAX_BOOKS_PER_MEMBER; i++) {
-            premium.borrowedBooks.push({ isbn: `isbn-${i}`, loanPeriod: 14 });
+            premium.addBorrowedBook({ isbn: `isbn-${i}`, loanPeriod: 14 });
         }
         // Regular limit (5) reached but premium should still allow
         const result = premium.canBorrow(book);
@@ -262,7 +262,7 @@ describe('PremiumMember Class', () => {
     test('canBorrow returns failure when premium limit of 10 is reached', () => {
         const book = makeBook();
         for (let i = 0; i < 10; i++) {
-            premium.borrowedBooks.push({ isbn: `isbn-${i}`, loanPeriod: 14 });
+            premium.addBorrowedBook({ isbn: `isbn-${i}`, loanPeriod: 14 });
         }
         const result = premium.canBorrow(book);
         expect(result.success).toBe(false);
@@ -271,7 +271,7 @@ describe('PremiumMember Class', () => {
 
     test('canBorrow returns failure if premium member already downloaded the digital book', () => {
         const digital = makeDigitalBook();
-        premium.downloads.push({ isbn: digital.isbn, expirePeriod: 7 });
+        premium.addDownload({ isbn: digital.isbn, expirePeriod: 7 });
         const result = premium.canBorrow(digital);
         expect(result.success).toBe(false);
         expect(result.message).toContain('already downloaded');
@@ -279,7 +279,7 @@ describe('PremiumMember Class', () => {
 
     test('canBorrow returns failure if premium member already borrowed the book', () => {
         const book = makeBook();
-        premium.borrowedBooks.push({ isbn: book.isbn, loanPeriod: 7 });
+        premium.addBorrowedBook({ isbn: book.isbn, loanPeriod: 7 });
         const result = premium.canBorrow(book);
         expect(result.success).toBe(false);
         expect(result.message).toContain('already borrowed');
@@ -316,8 +316,7 @@ describe('Library Functions', () => {
     describe('findMemberById', () => {
         beforeEach(() => {
             resetLibrary();
-            addMember(makeMember({ id: 1 }));
-            addMember(makePremiumMember({ id: 2 }));
+            addMultipleMembers(makeMember({ id: 1 }),makePremiumMember({ id: 2 }));
         });
 
         afterEach(resetLibrary);
@@ -479,7 +478,7 @@ describe('Array Operations', () => {
 
     test('find — findMemberById uses find via findMember', () => {
         resetLibrary();
-        addMember(makeMember({ id: 42 }));
+        addMultipleMembers(makeMember({ id: 42 }));
         const result = findMemberById(42);
         expect(result.id).toBe(42);
         resetLibrary();
@@ -488,7 +487,7 @@ describe('Array Operations', () => {
     test('some — canBorrow uses some to check duplicates', () => {
         const member = makeMember();
         const book   = makeBook();
-        member.borrowedBooks.push({ isbn: book.isbn, loanPeriod: 14 });
+        member.addBorrowedBook({ isbn: book.isbn, loanPeriod: 14 });
         const result = member.canBorrow(book);
         expect(result.success).toBe(false);
     });
@@ -625,9 +624,9 @@ describe('Error Handling', () => {
         test('calculateTotalLateFees skips books not found by ISBN', () => {
             const member = makeMember({ id: 1 });
             // Push a borrowed book entry with an ISBN that doesn't exist in books array
-            member.borrowedBooks.push({ isbn: 'nonexistent', loanPeriod: 14 });
+            member.addBorrowedBook({ isbn: 'nonexistent', loanPeriod: 14 });
             resetLibrary();
-            addMember(member);
+            addMultipleMembers(member);
             const result = calculateTotalLateFees(member);
             // Should succeed with 0 since the book was skipped
             expect(result.success).toBe(true);
@@ -737,11 +736,11 @@ describe('Math Operations', () => {
 
             const checkoutDate = new Date();
             checkoutDate.setDate(checkoutDate.getDate() - 20); 
-            book.checkedOut.push({ memberId: 1, checkoutDate, isbn: book.isbn });
-            member.borrowedBooks.push({ isbn: book.isbn, loanPeriod: 7 }); 
+            book.checkOut(1,checkoutDate);
+            member.addBorrowedBook({ isbn: book.isbn, loanPeriod: 7 }); 
 
             addMultipleBooks(book);
-            addMember(member);
+            addMultipleMembers(member);
 
             const result   = calculateTotalLateFees(member);
             const expected = parseFloat((13 * LATE_FEE_PER_DAY).toFixed(2));
@@ -753,13 +752,11 @@ describe('Math Operations', () => {
             const book = makeBook({ isbn: '001' });
             const checkoutDate = new Date();
             checkoutDate.setDate(checkoutDate.getDate() - 20);
-            book.checkedOut.push({ memberId: 1, checkoutDate, isbn: book.isbn });
-            book.availableCopies--;
-
-            member.borrowedBooks.push({ isbn: '001', loanPeriod: 'abc' });
+            book.checkOut(1,checkoutDate);
+            member.addBorrowedBook({ isbn: '001', loanPeriod: 'abc' });
 
             addMultipleBooks(book);
-            addMember(member);
+            addMultipleMembers(member);
 
             const result = calculateTotalLateFees(member);
 
@@ -779,14 +776,13 @@ describe('Math Operations', () => {
             const book = makeBook({ isbn: '001' });
             const checkoutDate = new Date();
             checkoutDate.setDate(checkoutDate.getDate() - 20);
-            book.checkedOut.push({ memberId: 1, checkoutDate, isbn: book.isbn });
-            book.availableCopies--;
+            book.checkOut(1,checkoutDate);
 
             addMultipleBooks(book);
 
             const result = calculateTotalLateFees(corruptMember);
             expect(result.success).toBe(false);
-            expect(result.message).toBe("membershipType doesn't exit");
+            expect(result.message).toBe("membershipType doesn't exist");
         });
     });
 });
@@ -842,8 +838,7 @@ describe('DOM Manipulation', () => {
     });
     describe('renderMemberList', () => {
         test('renders a card for each member', () => {
-            addMember(makeMember({ id: 1 }));
-            addMember(makePremiumMember({ id: 2 }));
+            addMultipleMembers(makeMember({ id: 1 }),makePremiumMember({ id: 2 }));
             uiModule.renderMemberList(members);
             expect(document.querySelectorAll('.member-card')).toHaveLength(2);
         });
@@ -854,29 +849,29 @@ describe('DOM Manipulation', () => {
         });
 
         test('shows premium badge for premium members', () => {
-            addMember(makePremiumMember({ id: 1 }));
+            addMultipleMembers(makePremiumMember({ id: 1 }));
             uiModule.renderMemberList(members);
             expect(document.querySelector('.badge-premium')).not.toBeNull();
         });
 
         test('does not show premium badge for regular members', () => {
-            addMember(makeMember({ id: 1 }));
+            addMultipleMembers(makeMember({ id: 1 }));
             uiModule.renderMemberList(members);
             expect(document.querySelector('.badge-premium')).toBeNull();
         });
 
         test('shows correct borrowed books count', () => {
             const member = makeMember({ id: 1 });
-            member.borrowedBooks.push({ isbn: '001', loanPeriod: 14 });
-            addMember(member);
+            member.addBorrowedBook({ isbn: '001', loanPeriod: 14 });
+            addMultipleMembers(member);
             uiModule.renderMemberList(members);
             expect(document.querySelector('.member-card').innerHTML).toContain('1 book(s) borrowed');
         });
 
         test('shows correct downloads count', () => {
             const member = makeMember({ id: 1 });
-            member.downloads.push({ isbn: '001', expirePeriod: 7 });
-            addMember(member);
+            member.addDownload({ isbn: '001', expirePeriod: 7 });
+            addMultipleMembers(member);
             uiModule.renderMemberList(members);
             expect(document.querySelector('.member-card').innerHTML).toContain('1 book(s) downloaded');
         });
@@ -933,9 +928,9 @@ describe('DOM Manipulation', () => {
     });
     describe('handleSearchMember', () => {
         beforeEach(() => {
-            addMember(makeMember({ id: 1, name: 'Alice Johnson', membershipType: 'regular' }));
-            addMember(makePremiumMember({ id: 2, name: 'Bob Smith' }));
-            addMember(makeMember({ id: 3, name: 'Alice Wonder', membershipType: 'regular' }));
+            addMultipleMembers(makeMember({ id: 1, name: 'Alice Johnson', membershipType: 'regular' }),
+                makePremiumMember({ id: 2, name: 'Bob Smith' }),
+                makeMember({ id: 3, name: 'Alice Wonder', membershipType: 'regular' }));
         });
 
         test('renders all members when search term is empty', () => {
@@ -1033,8 +1028,7 @@ describe('DOM Manipulation', () => {
     });
     describe('handleFilterMemberType', () => {
         beforeEach(() => {
-            addMember(makeMember({ id: 1, membershipType: 'regular' }));
-            addMember(makePremiumMember({ id: 2 }));
+            addMultipleMembers(makeMember({ id: 1, membershipType: 'regular' }),makePremiumMember({ id: 2 }));
         });
 
         test('returns all members when type is all', () => {
@@ -1099,8 +1093,7 @@ describe('DOM Manipulation', () => {
         });
 
         test('member ID increments from highest existing member ID', () => {
-            addMember(makeMember({ id: 5 }));
-            addMember(makeMember({ id: 3 }));
+            addMultipleMembers(makeMember({ id: 5 }),makeMember({ id: 3 }));
             uiModule.createMemberForm();
             expect(parseInt(document.getElementById('new-member-id').value)).toBe(6);
         });
@@ -1115,15 +1108,14 @@ describe('DOM Manipulation', () => {
     });
         describe('updateStatisticsDisplay', () => {
         test('updates total-members-id with correct count', () => {
-            addMember(makeMember({ id: 1 }));
-            addMember(makePremiumMember({ id: 2 }));
+            addMultipleMembers(makeMember({ id: 1 }),makePremiumMember({ id: 2 }));
             uiModule.updateStatisticsDisplay();
             expect(document.getElementById('total-members-id').textContent).toBe('2');
         });
 
         test('updates total-physical-id with correct count', () => {
-            addMultipleBooks(makeBook({ isbn: '001' }), makeBook({ isbn: '002' }));
-            addMultipleBooks(makeDigitalBook({ isbn: '003' }));
+            addMultipleBooks(makeBook({ isbn: '001' }), makeBook({ isbn: '002' }),
+                makeDigitalBook({ isbn: '003' }));
             uiModule.updateStatisticsDisplay();
             expect(document.getElementById('total-physical-id').textContent).toBe('2');
         });
@@ -1158,7 +1150,7 @@ describe('DOM Manipulation', () => {
     });
     describe('populateReturnBooksDropdown', () => {
         test('shows empty-state and disables button when member has no borrowed books', () => {
-            addMember(makeMember({ id: 1 }));
+            addMultipleMembers(makeMember({ id: 1 }));
             uiModule.populateReturnBooksDropdown('1');
             expect(document.getElementById('return-books-list').innerHTML).toContain('No books to return');
             expect(document.getElementById('return-book-btn').disabled).toBe(true);
@@ -1167,8 +1159,8 @@ describe('DOM Manipulation', () => {
         test('renders a checkbox per borrowed book', () => {
             const member = makeMember({ id: 1 });
             const book   = makeBook({ isbn: '001' });
-            member.borrowedBooks.push({ isbn: '001', loanPeriod: 14 });
-            addMember(member);
+            member.addBorrowedBook({ isbn: '001', loanPeriod: 14 });
+            addMultipleMembers(member);
             addMultipleBooks(book);
             uiModule.populateReturnBooksDropdown('1');
             expect(document.querySelectorAll('input[name="return-isbn"]')).toHaveLength(1);
@@ -1177,8 +1169,8 @@ describe('DOM Manipulation', () => {
         test('enables return button when member has borrowed books', () => {
             const member = makeMember({ id: 1 });
             const book   = makeBook({ isbn: '001' });
-            member.borrowedBooks.push({ isbn: '001', loanPeriod: 14 });
-            addMember(member);
+            member.addBorrowedBook({ isbn: '001', loanPeriod: 14 });
+            addMultipleMembers(member);
             addMultipleBooks(book);
             uiModule.populateReturnBooksDropdown('1');
             expect(document.getElementById('return-book-btn').disabled).toBe(false);
@@ -1191,8 +1183,7 @@ describe('DOM Manipulation', () => {
     });
         describe('populateMemberDropdown', () => {
         test('populates select with one option per member plus default', () => {
-            addMember(makeMember({ id: 1 }));
-            addMember(makePremiumMember({ id: 2 }));
+            addMultipleMembers(makeMember({ id: 1 }),makePremiumMember({ id: 2 }));
             uiModule.populateMemberDropdown('borrow-member-id');
             const options = document.getElementById('borrow-member-id').options;
             expect(options.length).toBe(3);
@@ -1205,14 +1196,14 @@ describe('DOM Manipulation', () => {
         });
 
         test('member option value is the member id', () => {
-            addMember(makeMember({ id: 42 }));
+            addMultipleMembers(makeMember({ id: 42 }));
             uiModule.populateMemberDropdown('borrow-member-id');
             const options = document.getElementById('borrow-member-id').options;
             expect(options[1].value).toBe('42');
         });
 
         test('clears previous options before repopulating', () => {
-            addMember(makeMember({ id: 1 }));
+            addMultipleMembers(makeMember({ id: 1 }));
             uiModule.populateMemberDropdown('borrow-member-id');
             uiModule.populateMemberDropdown('borrow-member-id'); 
             expect(document.getElementById('borrow-member-id').options.length).toBe(2);
@@ -1331,7 +1322,7 @@ describe('DOM Manipulation', () => {
         });
         test('shows error when email is already registered', () => {
             const registeredEmail = 'alice@example.com';
-            addMember(makeMember({ id: 99, email: registeredEmail }));
+            addMultipleMembers(makeMember({ id: 99, email: registeredEmail }));
             document.getElementById('new-member-name').value = 'Alice Duplicate';
             document.getElementById('new-member-email').value = registeredEmail;
             document.getElementById('new-member-type').value = 'regular';
@@ -1382,7 +1373,7 @@ describe('DOM Manipulation', () => {
         beforeEach(() => {
             resetLibrary();
             addMultipleBooks(makeBook({ isbn: '001', category: 'fiction' }));
-            addMember(makeMember({ id: 1 }));
+            addMultipleMembers(makeMember({ id: 1 }));
         });
 
         test('POSTs categorised data to /save endpoint', async () => {
@@ -1704,9 +1695,8 @@ describe('filterBooks — higher-order function', () => {
 describe('borrowBook', () => {
     beforeEach(() => {
         resetLibrary();
-        addMultipleBooks(makeBook({ isbn: '9780743273565' }));
-        addMultipleBooks(makeDigitalBook({ isbn: '9780062316097' }));
-        addMember(makeMember({ id: 1 }));
+        addMultipleBooks(makeBook({ isbn: '9780743273565' }),makeDigitalBook({ isbn: '9780062316097' }));
+        addMultipleMembers(makeMember({ id: 1 }));
         // Mock window.confirm to auto-approve
         jest.spyOn(window, 'confirm').mockImplementation(() => true);
     });
@@ -1765,7 +1755,7 @@ describe('borrowBook', () => {
         const member = findMemberById(1);
         // Fill up borrow limit
         for (let i = 0; i < MAX_BOOKS_PER_MEMBER; i++) {
-            member.borrowedBooks.push({ isbn: `isbn-${i}`, loanPeriod: 14 });
+            member.addBorrowedBook({ isbn: `isbn-${i}`, loanPeriod: 14 });
         }
         const result = borrowBook(1, '9780743273565', 14);
         expect(result.success).toBe(false);
@@ -1794,7 +1784,7 @@ describe('borrowBook', () => {
         throw new Error('Simulated internal transaction failure');
     };
 
-    addMember(member);
+    addMultipleMembers(member);
 
     const result = borrowBook(1, '9780743273565', 14);
 
@@ -1812,8 +1802,7 @@ describe('LibraryStats', () => {
             makeBook({ isbn: '002', category: 'non-fiction' }),
             makeDigitalBook({ isbn: '003' })
         );
-        addMember(makeMember({ id: 1 }));
-        addMember(makePremiumMember({ id: 2 }));
+        addMultipleMembers(makeMember({ id: 1 }),makePremiumMember({ id: 2 }));
     });
     afterEach(resetLibrary);
 
@@ -1852,8 +1841,8 @@ describe('LibraryStats', () => {
 
     test('getMostPopularBook returns most downloaded digital book matching maxDownloaded', () => {
         const digitalBook = books.find(book => book.isDigital);
-        digitalBook.checkedOut.push({ memberId: 1, checkoutDate: new Date(), isbn: digitalBook.isbn });
-        digitalBook.checkedOut.push({ memberId: 2, checkoutDate: new Date(), isbn: digitalBook.isbn });
+        digitalBook.checkOut(1);
+        digitalBook.checkOut(2);
 
         const { downloaded } = LibraryStats.getMostPopularBook();
 
@@ -1878,14 +1867,13 @@ describe('findOverdueBooks', () => {
         // Simulate checkout 20 days ago
         const checkoutDate = new Date();
         checkoutDate.setDate(checkoutDate.getDate() - 20);
-        book.checkedOut.push({ memberId: 42, checkoutDate, isbn: book.isbn });
-        book.availableCopies--;
+        book.checkOut(42,checkoutDate);
 
         // 7-day loan → 13 days overdue
-        member.borrowedBooks.push({ isbn: '111-222', loanPeriod: 7 });
+        member.addBorrowedBook({ isbn: '111-222', loanPeriod: 7 });
 
         addMultipleBooks(book);
-        addMember(member);
+        addMultipleMembers(member);
 
         const result = findOverdueBooks('all');
 
@@ -1910,13 +1898,13 @@ describe('findOverdueBooks', () => {
         // Simulate download 10 days ago
         const checkoutDate = new Date();
         checkoutDate.setDate(checkoutDate.getDate() - 10);
-        digital.checkedOut.push({ memberId: 77, checkoutDate, isbn: digital.isbn });
+        digital.checkOut(77,checkoutDate);
 
         // 3-day expire period → 7 days overdue
-        member.downloads.push({ isbn: '333-444', expirePeriod: 3 });
+        member.addDownload({ isbn: '333-444', expirePeriod: 3 });
 
         addMultipleBooks(digital);
-        addMember(member);
+        addMultipleMembers(member);
 
         const result = findOverdueBooks('all');
 
@@ -1934,12 +1922,12 @@ describe('findOverdueBooks', () => {
         // 12 days ago, 7-day loan → 5 days overdue
         const checkoutDate = new Date();
         checkoutDate.setDate(checkoutDate.getDate() - 12);
-        book.checkedOut.push({ memberId: 10, checkoutDate, isbn: book.isbn });
-        book.availableCopies--;
-        member.borrowedBooks.push({ isbn: '555-666', loanPeriod: 7 });
+        // book.checkedOut.push({ memberId: 10, checkoutDate, isbn: book.isbn });
+        book.checkOut(10,checkoutDate);
+        member.addBorrowedBook({ isbn: '555-666', loanPeriod: 7 });
 
         addMultipleBooks(book);
-        addMember(member);
+        addMultipleMembers(member);
 
         // threshold 10 — 5 days overdue should be excluded
         const strictResult = findOverdueBooks('10');
@@ -1960,10 +1948,10 @@ describe('findOverdueBooks', () => {
         // Checked out today — not overdue
         book.checkedOut.push({ memberId: 1, checkoutDate: new Date(), isbn: book.isbn });
         book.availableCopies--;
-        member.borrowedBooks.push({ isbn: '001', loanPeriod: 14 });
+        member.addBorrowedBook({ isbn: '001', loanPeriod: 14 });
 
         addMultipleBooks(book);
-        addMember(member);
+        addMultipleMembers(member);
 
         const result = findOverdueBooks('all');
         expect(result.success).toBe(true);
@@ -1976,14 +1964,13 @@ describe('findOverdueBooks', () => {
 
         const checkoutDate = new Date();
         checkoutDate.setDate(checkoutDate.getDate() - 15);
-        book.checkedOut.push({ memberId: 99, checkoutDate, isbn: book.isbn });
-        book.availableCopies--;
+        book.checkOut(99,checkoutDate);
 
         // Invalid loanPeriod — parseInt('abc') = NaN
-        member.borrowedBooks.push({ isbn: '777-888', loanPeriod: 'abc' });
+        member.addBorrowedBook({ isbn: '777-888', loanPeriod: 'abc' });
 
         addMultipleBooks(book);
-        addMember(member);
+        addMultipleMembers(member);
 
         const result = findOverdueBooks('all');
         expect(result.success).toBe(false);
