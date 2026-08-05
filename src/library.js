@@ -364,6 +364,18 @@ class PremiumMember extends Member {
         this.discountRate = 0.2;   
         this.priorityHolds = true; 
     }
+    /**
+    * Extends Member.toJSON() with premium-only fields.
+    * @returns {object} Plain-object representation of this premium member.
+    */
+    toJSON() {
+        return {
+            ...super.toJSON(),
+            maxBooks: this.maxBooks,
+            discountRate: this.discountRate,
+            priorityHolds: this.priorityHolds
+        };
+    }
 
 
 }

@@ -76,14 +76,17 @@ The project was updated to use modern JavaScript (ES6+) features, including:
 - `let` and `const`
 - Arrow functions
 - Classes and inheritance (`extends`, `super`)
+- Private class fields (`#totalCopies`, `#availableCopies`, `#checkedOutRecords`, `#joinDate`, `#borrowedBooks`, `#downloads`)
+- Getters and setters with built-in validation
 - Template literals
-- Object and array destructuring
-- Rest and spread operators
+- Object, array, parameter, and loop destructuring
+- Rest and spread operators (e.g. `combineLists(...lists)`, `addMultipleBooks(...newBooks)`)
 - Default parameters
-- Array methods (`find`, `filter`, `reduce`, `some`, `forEach`)
+- Array methods (`find`, `filter`, `reduce`, `some`, `forEach`, `map`, `flat`)
 - `for...of` loops
 - `async` / `await`
 - Optional chaining (`?.`) and nullish coalescing (`??`)
+- `toJSON()` overrides for custom class serialization
  
 ## Architecture Improvements
 
